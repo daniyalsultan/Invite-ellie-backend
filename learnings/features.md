@@ -1,5 +1,6 @@
 # Features (newest first)
 
+- 2026-12-29: Celery and Kombu stay on 5.6 so the worker starts. PR #8 (https://github.com/daniyalsultan/Invite-ellie-backend/pull/8).
 - 2026-12-29: A notification opens the meeting it is about. Frontend PR #29 (https://github.com/daniyalsultan/Invite-ellie-frontend/pull/29).
 - 2026-12-29: Lists honour `page_size` up to 100, so menus show every workspace instead of ten. PR #7 (https://github.com/daniyalsultan/Invite-ellie-backend/pull/7).
 - 2026-12-29: A search box on every page for workspaces and meetings (title, summary, action items). Frontend PR #28 (https://github.com/daniyalsultan/Invite-ellie-frontend/pull/28).

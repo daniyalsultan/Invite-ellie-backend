@@ -87,6 +87,14 @@ class Command(BaseCommand):
                 self.stderr.write(f'  {profile.email}: could not read Stripe ({error})')
                 continue
 
+            if subscription is None and self._granted_by_hand(profile):
+                unchanged += 1
+                self.stdout.write(
+                    f'  {profile.email}: {profile.subscription_plan} granted by hand until '
+                    f'{profile.subscription_end_date:%Y-%m-%d}, left alone'
+                )
+                continue
+
             updates = self._desired_state(profile, subscription, price_to_plan)
             if not updates:
                 unchanged += 1
@@ -124,6 +132,21 @@ class Command(BaseCommand):
         )
         if changed and not apply_changes:
             self.stdout.write('Re-run with --apply to write these changes.')
+
+    @staticmethod
+    def _granted_by_hand(profile):
+        """A plan set on the admin page for someone who paid outside the app.
+
+        It has no Stripe subscription id, which is what tells it apart from a
+        subscription that has ended, and it lasts until its end date.
+        """
+        return (
+            not profile.stripe_subscription_id
+            and profile.subscription_plan != 'free'
+            and profile.subscription_status == 'active'
+            and profile.subscription_end_date is not None
+            and profile.subscription_end_date > django_timezone.now()
+        )
 
     def _live_subscription(self, profile, entitling):
         """The subscription Stripe currently has for this customer, or None.

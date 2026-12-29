@@ -131,8 +131,6 @@ def get_user_db_size_bytes(user_id: str) -> dict:
             "total_bytes": int,
             "breakdown": {
                 "workspace_rows": int,
-                "meeting_rows": int,
-                "meeting_toast": int,
                 "indexes": int,
             }
         }
@@ -146,42 +144,13 @@ def get_user_db_size_bytes(user_id: str) -> dict:
         )
         workspace_bytes = int(cur.fetchone()[0] or 0)
 
-        cur.execute(
-            """
-            SELECT COALESCE(SUM(pg_column_size(m.*)), 0)
-            FROM workspaces_meeting m
-            JOIN workspaces_workspace w ON m.workspace_id = w.id
-            WHERE w.owner_id = %s;
-            """,
-            [user_id],
-        )
-        meeting_row_bytes = int(cur.fetchone()[0] or 0)
-
-        # TOAST size (transcript, summary, highlights, action_items)
-        cur.execute(
-            """
-            WITH user_meetings AS (
-                SELECT m.id::text
-                FROM workspaces_meeting m
-                JOIN workspaces_workspace w ON m.workspace_id = w.id
-                WHERE w.owner_id = %s
-            )
-            SELECT COALESCE(SUM(pg_total_relation_size(c.oid)), 0)
-            FROM pg_class c
-            JOIN user_meetings um ON c.relname = 'workspaces_meeting_' || um.id
-            WHERE c.relkind = 't';
-            """,
-            [user_id],
-        )
-        meeting_toast_bytes = int(cur.fetchone()[0] or 0)
-
         # Index size – pro-rated by number of workspaces the user owns
         cur.execute(
             """
             SELECT COALESCE(SUM(pg_indexes_size(c.oid)), 0)
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE c.relname IN ('workspaces_workspace', 'workspaces_meeting')
+            WHERE c.relname = 'workspaces_workspace'
               AND n.nspname = 'public';
             """
         )
@@ -209,8 +178,6 @@ def get_user_db_size_bytes(user_id: str) -> dict:
         # Grand total
         total_bytes = (
             workspace_bytes
-            + meeting_row_bytes
-            + meeting_toast_bytes
             + user_index_bytes
         )
 
@@ -218,8 +185,6 @@ def get_user_db_size_bytes(user_id: str) -> dict:
             "total_bytes": total_bytes,
             "breakdown": {
                 "workspace_rows": workspace_bytes,
-                "meeting_rows": meeting_row_bytes,
-                "meeting_toast": meeting_toast_bytes,
                 "indexes": user_index_bytes,
             },
         }

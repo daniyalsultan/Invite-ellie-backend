@@ -221,3 +221,77 @@ class BeatScheduleTests(TestCase):
             fake_settings.INTERNAL_API_KEY = ''
             with self.assertRaises(RuntimeError):
                 expire_recordings()
+
+
+class PlanGrantedByHandTests(TestCase):
+    """Someone who paid outside the app gets their plan from the admin page."""
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        self.next_year = timezone.now() + timedelta(days=365)
+        self.last_week = timezone.now() - timedelta(days=7)
+
+    def reconcile(self):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        with mock.patch('accounts.management.commands.reconcile_subscriptions.stripe.Subscription') as subscription:
+            subscription.list.return_value.data = []
+            call_command('reconcile_subscriptions', '--apply', stdout=out, stderr=out)
+        return out.getvalue()
+
+    def customer(self, **fields):
+        return Profile.objects.create(email='founder@example.com', stripe_customer_id='cus_1',
+                                      subscription_plan='alignment', **fields)
+
+    def test_the_admin_page_can_change_the_plan(self):
+        from django.contrib.admin.sites import site
+        from django.contrib.auth import get_user_model
+        from django.forms.models import model_to_dict
+        from django.test import RequestFactory
+        profile = Profile.objects.create(email='founder@example.com')
+        request = RequestFactory().get('/')
+        request.user = get_user_model().objects.create_superuser('admin', 'admin@example.com', 'x')
+        form_class = site._registry[Profile].get_form(request, profile, change=True)
+        self.assertIn('subscription_plan', form_class.base_fields)
+        data = {k: v for k, v in model_to_dict(profile, form_class.base_fields).items() if v is not None}
+        form = form_class({**data, 'subscription_plan': 'alignment', 'subscription_status': 'active'}, instance=profile)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        profile.refresh_from_db()
+        self.assertEqual(profile.subscription_plan, 'alignment')
+
+    def test_reconciling_with_stripe_keeps_it_until_its_end_date(self):
+        profile = self.customer(subscription_status='active', subscription_end_date=self.next_year)
+        self.assertIn('granted by hand', self.reconcile())
+        profile.refresh_from_db()
+        self.assertEqual(profile.subscription_plan, 'alignment')
+
+    def test_reconciling_removes_it_after_its_end_date(self):
+        profile = self.customer(subscription_status='active', subscription_end_date=self.last_week)
+        self.reconcile()
+        profile.refresh_from_db()
+        self.assertEqual(profile.subscription_plan, 'free')
+
+    def test_a_subscription_stripe_no_longer_has_is_not_a_grant(self):
+        profile = self.customer(subscription_status='active', subscription_end_date=self.next_year,
+                                stripe_subscription_id='sub_gone')
+        with mock.patch('accounts.management.commands.reconcile_subscriptions.Command._live_subscription', return_value=None):
+            self.reconcile()
+        profile.refresh_from_db()
+        self.assertEqual(profile.subscription_plan, 'free')
+
+
+class NightlyStorageTests(TestCase):
+    def test_it_counts_every_person(self):
+        from accounts.models import ProfileStorage
+        from workspaces.models import Workspace
+        from workspaces.tasks import nightly_storage_maintenance
+        owner, other = (Profile.objects.create(email=e) for e in ('owner@example.com', 'other@example.com'))
+        Workspace.objects.create(owner=owner, name='Client A')
+        with mock.patch('accounts.tasks.supabase') as supabase:
+            supabase.storage.from_.return_value.list.return_value = []
+            nightly_storage_maintenance()
+        self.assertGreater(ProfileStorage.objects.get(user=owner).total_bytes, 0)
+        self.assertEqual(ProfileStorage.objects.get(user=other).total_bytes, 0)

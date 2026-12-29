@@ -106,7 +106,11 @@ class ProfileAdmin(admin.ModelAdmin):
         ('Deletion & Subscription', {
             'fields': (
                 'deletion_requested_at', 'deletion_type', 'deletion_completed_at',
-                'subscription_status', 'subscription_end_date', 'subscription_auto_renew'
+                'subscription_plan', 'subscription_status', 'subscription_end_date', 'subscription_auto_renew'
+            ),
+            'description': (
+                'To switch on a plan someone paid for outside the app: choose the plan, set the status to '
+                '"active" and set the end date. Stripe checks leave it alone until that date.'
             ),
         }),
     )

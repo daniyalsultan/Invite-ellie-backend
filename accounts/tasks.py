@@ -225,6 +225,12 @@ def perform_deletion(profile_id, grace_period_days=0):
 
     original_email = profile.email
 
+    if profile.avatar:
+        try:
+            profile.avatar.delete(save=False)
+        except Exception as avatar_error:
+            logger.critical(f'Profile photo NOT removed for deleted account {profile.id}: {avatar_error}')
+
     # Mark profile as deleted
     profile.is_active = False
     profile.deleted_at = timezone.now()
@@ -232,6 +238,8 @@ def perform_deletion(profile_id, grace_period_days=0):
     profile.email = f"deleted_{profile.id}@email.com"
     profile.first_name = "Deleted"
     profile.last_name = "User"
+    for field in ('avatar', 'avatar_url', 'company', 'company_notes', 'position', 'audience', 'purpose', 'sso_provider'):
+        setattr(profile, field, None)
     profile.save()
 
     # Log it

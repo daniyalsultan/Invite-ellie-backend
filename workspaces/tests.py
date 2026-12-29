@@ -393,6 +393,22 @@ class AccountDeletionTests(TestCase):
         self.delete_account()
         self.assertFalse(WorkspaceMembership.objects.filter(profile=self.leaver, status='invited').exists())
 
+    def test_everything_they_told_us_about_themselves_is_cleared(self):
+        personal = dict(avatar_url='https://sso.example/me.png', company='Acme', company_notes='Notes',
+                        position='Founder', audience='company', purpose='notes', sso_provider='google')
+        Profile.objects.filter(pk=self.leaver.pk).update(avatar='avatars/me.webp', **personal)
+        with mock.patch.object(Profile._meta.get_field('avatar').storage, 'delete') as delete:
+            self.delete_account()
+        delete.assert_called_once_with('avatars/me.webp')
+        after = Profile.objects.values('avatar', *personal).get(pk=self.leaver.pk)
+        self.assertFalse(any(after.values()), after)
+
+    def test_a_photo_that_cannot_be_removed_does_not_stop_the_deletion(self):
+        Profile.objects.filter(pk=self.leaver.pk).update(avatar='avatars/me.webp')
+        with mock.patch.object(Profile._meta.get_field('avatar').storage, 'delete', side_effect=OSError('storage down')), \
+                self.assertLogs('accounts.tasks', level='CRITICAL'):
+            self.delete_account()
+
 
 class ExportTests(TestCase):
     def test_export_lists_active_memberships_and_their_own_recall_data(self):

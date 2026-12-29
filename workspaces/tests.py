@@ -356,6 +356,19 @@ class AccountDeletionTests(TestCase):
         self.leaver.refresh_from_db()
         self.assertFalse(self.leaver.is_active)
 
+    def test_activity_and_notifications_are_emptied_and_the_deletion_finishes(self):
+        from accounts.models import Notification
+        self.leaver.log_activity('PASSWORD_CHANGED', 'Changed from 203.0.113.7', {'ip': '203.0.113.7'})
+        Notification.objects.create(owner=self.leaver, message='Hi Leaver', meta_data='private')
+        self.early.log_activity('PASSWORD_CHANGED', 'Not theirs')
+        self.delete_account()
+        activity, notification = self.leaver.activity_logs.get(), self.leaver.notifications.get()
+        self.assertEqual((activity.description, activity.meta_data), ('[User deleted - data anonymized]', {}))
+        self.assertEqual((notification.message, notification.meta_data), ('[Notification from deleted user]', '{}'))
+        self.assertEqual(self.early.activity_logs.get().description, 'Not theirs')
+        self.leaver.refresh_from_db()
+        self.assertFalse(self.leaver.is_active)
+
     def role(self, ws, profile):
         return WorkspaceMembership.objects.filter(workspace=ws, profile=profile, status='active').values_list('role', flat=True).first()
 

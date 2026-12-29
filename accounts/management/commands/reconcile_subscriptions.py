@@ -28,6 +28,7 @@ from datetime import datetime, timezone as dt_timezone
 import stripe
 
 from accounts.models import Profile
+from accounts.utils import subscription_period_end
 
 
 # Statuses Stripe can legitimately report, plus the local-only 'free'. Anything
@@ -182,11 +183,7 @@ class Command(BaseCommand):
                 f'plan as {profile.subscription_plan!r}'
             )
 
-        # current_period_end sits on the subscription in older API versions and
-        # on the item in newer ones; take whichever this account returns.
-        period_end = subscription.get('current_period_end')
-        if period_end is None and items:
-            period_end = items[0].get('current_period_end')
+        period_end = subscription_period_end(subscription)
         if period_end:
             want('subscription_end_date', datetime.fromtimestamp(period_end, tz=dt_timezone.utc))
 

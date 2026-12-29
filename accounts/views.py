@@ -25,7 +25,7 @@ from accounts.filters import ActivityLogFilter, NotificationFilter
 from accounts.permissions import IsSupabaseAuthenticated
 from accounts.services import DataExportService, DeletionService
 from accounts.tasks import calculate_user_storage, check_deletion_grace_periods
-from accounts.utils import StripeService, _pkce_pair, check_user_exists, email_exists_in_supabase
+from accounts.utils import StripeService, _pkce_pair, check_user_exists, email_exists_in_supabase, subscription_period_end
 from core.supabase import supabase
 from supabase_auth.errors import AuthApiError
 from .models import ActivityLog, Notification, Profile, ProfileStorage
@@ -785,10 +785,10 @@ class StripeWebhookView(APIView):
                     new_plan = price_to_plan.get(price_id)
                     if new_plan:
                         profile.subscription_plan = new_plan
-                end_date = subscription.get('current_period_end')
+                end_date = subscription_period_end(subscription)
                 if end_date:
-                    from datetime import datetime
-                    profile.subscription_end_date = datetime.fromtimestamp(end_date, tz=timezone.utc)
+                    from datetime import datetime, timezone as dt_timezone
+                    profile.subscription_end_date = datetime.fromtimestamp(end_date, tz=dt_timezone.utc)
                 profile.subscription_auto_renew = not subscription.get('cancel_at_period_end', False)
                 profile.save()
 
@@ -906,7 +906,7 @@ class SubscriptionDetailView(APIView):
             'plan': plan_name,
             'status': sub['status'],
             'cancel_at_period_end': sub.get('cancel_at_period_end', False),
-            'current_period_end': sub.get('current_period_end'),
+            'current_period_end': subscription_period_end(sub),
             'current_period_start': sub.get('current_period_start'),
             'trial_end': sub.get('trial_end'),
             'trial_start': sub.get('trial_start'),

@@ -138,6 +138,71 @@ class ProfileTriggerInsertTests(TestCase):
         ))
 
 
+class SubscriptionUpdatedWebhookTests(TestCase):
+    """customer.subscription.updated, sent as a signed event like Stripe's own.
+
+    Stripe has moved current_period_end from the subscription to its items, so
+    both shapes have to work.
+    """
+
+    PERIOD_END = 1893456000  # 2030-01-01T00:00:00Z
+
+    def send(self, on_subscription=None, on_item=None, **fields):
+        import hashlib, hmac, json, time
+        from django.conf import settings
+        from rest_framework.test import APIRequestFactory
+        from accounts.views import StripeWebhookView
+
+        item = {'object': 'subscription_item', 'price': {'object': 'price', 'id': settings.STRIPE_PRICE_INSIGHT}}
+        if on_item:
+            item['current_period_end'] = on_item
+        subscription = {'id': 'sub_1', 'object': 'subscription', 'status': 'active', 'cancel_at_period_end': False,
+                        'items': {'object': 'list', 'data': [item]}, **fields}
+        if on_subscription:
+            subscription['current_period_end'] = on_subscription
+        body = json.dumps({'id': 'evt_1', 'object': 'event', 'type': 'customer.subscription.updated',
+                           'data': {'object': subscription}})
+        sent = int(time.time())
+        signature = hmac.new(settings.STRIPE_WEBHOOK_SECRET.encode(), f'{sent}.{body}'.encode(), hashlib.sha256)
+        request = APIRequestFactory().post('/', body, content_type='application/json',
+                                           HTTP_STRIPE_SIGNATURE=f't={sent},v1={signature.hexdigest()}')
+        request.profile = None
+        return StripeWebhookView.as_view()(request)
+
+    def setUp(self):
+        self.profile = Profile.objects.create(
+            email='payer@example.com', stripe_subscription_id='sub_1',
+            subscription_plan='clarity', subscription_status='active')
+
+    def assert_saved(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.subscription_plan, 'insight')
+        self.assertEqual(self.profile.subscription_end_date.timestamp(), self.PERIOD_END)
+
+    def test_period_end_on_the_subscription(self):
+        self.assert_saved(self.send(on_subscription=self.PERIOD_END))
+
+    def test_period_end_on_the_item(self):
+        self.assert_saved(self.send(on_item=self.PERIOD_END))
+
+    def test_a_failed_payment_and_a_cancellation_are_saved(self):
+        self.assert_saved(self.send(on_subscription=self.PERIOD_END, status='past_due', cancel_at_period_end=True))
+        self.assertEqual(self.profile.subscription_status, 'past_due')
+        self.assertFalse(self.profile.subscription_auto_renew)
+
+    def test_the_subscription_page_gets_the_date_from_the_item_too(self):
+        from rest_framework.test import APIRequestFactory
+        from accounts.views import SubscriptionDetailView
+        request = APIRequestFactory().get('/')
+        request.profile = self.profile
+        with mock.patch('accounts.views.stripe.Subscription.retrieve', return_value={
+            'status': 'active', 'items': {'data': [{'price': {'id': 'p'}, 'current_period_end': self.PERIOD_END}]},
+        }):
+            response = SubscriptionDetailView.as_view()(request)
+        self.assertEqual(response.data['current_period_end'], self.PERIOD_END)
+
+
 class BeatScheduleTests(TestCase):
     """Every scheduled job must point at a task that actually exists.
 

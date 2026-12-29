@@ -1,6 +1,6 @@
 from accounts.utils import delete_stripe_pii, pseudonymize_audit_logs
 from .models import ActivityLog, DeletionAuditLog, Notification, ProfileStorage, Profile
-from .utils import anonymize_user_id, delete_supabase_user, get_user_db_size_bytes
+from .utils import delete_supabase_user, get_user_db_size_bytes
 from supabase import create_client
 import logging
 from decouple import config
@@ -162,16 +162,15 @@ def perform_deletion(profile_id, grace_period_days=0):
     if profile.legal_hold:
         return "Blocked by legal hold"
 
-    # Anonymize ActivityLog
+    # Empty ActivityLog. The rows keep pointing at this profile, which is itself
+    # anonymized below: both columns are foreign keys, so any other id is refused.
     ActivityLog.objects.filter(profile=profile).update(
-        profile_id=anonymize_user_id(str(profile.id)),
         description="[User deleted - data anonymized]",
         meta_data={}  # Clear any personal data
     )
 
-    # Anonymize Notifications
+    # Empty Notifications
     Notification.objects.filter(owner=profile).update(
-        owner_id=anonymize_user_id(str(profile.id)),
         message="[Notification from deleted user]",
         meta_data={}
     )

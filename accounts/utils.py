@@ -269,20 +269,21 @@ def delete_supabase_user(user_id: str) -> bool:
         return False
 
 
-def anonymize_user_id(user_id: str) -> str:
-    """
-    Convert a UUID into a fixed, irreversible pseudonym.
-    Same input → always same output (deterministic).
-    """
-    salt = getattr(settings, settings.ANONYMIZATION_SALT, 'default-salt-change-me')
-    return hashlib.sha256(f"{user_id}{salt}".encode()).hexdigest()[:32]
-
-
 def anonymize_email(email: str) -> str:
     """Convert email → anonymized version"""
     if not email:
         return "deleted@email.com"
     return f"deleted_{hashlib.md5(email.lower().encode()).hexdigest()[:8]}@email.com"
+
+
+def subscription_period_end(subscription):
+    """When the paid period ends, as a Unix timestamp, or None.
+
+    It sits on the subscription in older Stripe API versions and on the item in
+    newer ones; take whichever this account sends.
+    """
+    items = subscription['items']['data']
+    return subscription.get('current_period_end') or (items[0].get('current_period_end') if items else None)
 
 
 class StripeService:

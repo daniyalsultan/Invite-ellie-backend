@@ -284,6 +284,12 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': crontab(minute=0, hour=4, day_of_month=1),  # 1st day of every month at 4:00 AM UTC
         'options': {'queue': 'celery'},
     },
+    # A data copy holds personal details, and its download link lasts 7 days.
+    'daily-delete-expired-exports': {
+        'task': 'accounts.tasks.delete_expired_exports',
+        'schedule': crontab(minute=15, hour=4),
+        'options': {'queue': 'celery'},
+    },
     # Supabase pauses an idle free-tier project after about a week.
     'daily-keep-databases-alive': {
         'task': 'accounts.tasks.keep_databases_alive',

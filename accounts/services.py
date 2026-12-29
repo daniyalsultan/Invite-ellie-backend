@@ -1,6 +1,9 @@
 from django.conf import settings
 import jwt
 import logging
+import re
+from datetime import timedelta
+from accounts.models import Profile
 from accounts.tasks import perform_deletion
 from supabase import create_client, Client
 import json
@@ -21,6 +24,11 @@ from workspaces.models import Workspace
 
 
 class DataExportService:
+    BUCKET = "exports"  # This bucket MUST exist
+    KEY = re.compile(r'(?P<profile_id>[0-9a-f-]{36})/\d{8}_\d{6}\.json')
+    # The emailed link works for 7 days; a day more covers a late download.
+    KEEP_FOR = timedelta(days=8)
+
     @classmethod
     def _get_s3_client(cls):
         return boto3.client(
@@ -50,7 +58,7 @@ class DataExportService:
 
             json_content = json.dumps(export_data, indent=2, default=str)
             filename = f"{profile.id}/{timezone.now().strftime('%Y%m%d_%H%M%S')}.json"
-            bucket = "exports"  # ← This bucket MUST exist
+            bucket = cls.BUCKET
 
             s3_client = cls._get_s3_client()
             s3_client.put_object(
@@ -74,6 +82,36 @@ class DataExportService:
 
         except Exception as e:
             return False, None, str(e)
+
+    @classmethod
+    def delete_expired(cls):
+        """Delete data copies whose link has stopped working. Returns how many.
+
+        Only files named the way generate_export names them, and never those of
+        someone on legal hold. One that cannot be deleted does not stop the
+        others; it is reported at the end and tried again the next night.
+        """
+        s3_client = cls._get_s3_client()
+        cutoff = timezone.now() - cls.KEEP_FOR
+        on_hold = {str(id) for id in Profile.objects.filter(legal_hold=True).values_list('id', flat=True)}
+
+        expired = []
+        for page in s3_client.get_paginator('list_objects_v2').paginate(Bucket=cls.BUCKET):
+            for item in page.get('Contents', []):
+                key = cls.KEY.fullmatch(item['Key'])
+                if key and item['LastModified'] < cutoff and key['profile_id'] not in on_hold:
+                    expired.append(item['Key'])
+
+        failed = []
+        for key in expired:
+            try:
+                s3_client.delete_object(Bucket=cls.BUCKET, Key=key)
+            except Exception:
+                logger.exception(f'Could not delete expired data copy {key}')
+                failed.append(key)
+        if failed:
+            raise RuntimeError(f'{len(failed)} of {len(expired)} expired data copies could not be deleted')
+        return len(expired)
 
     @classmethod
     def _export_workspaces(cls, profile):

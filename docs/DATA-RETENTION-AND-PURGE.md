@@ -90,6 +90,11 @@ deleted on the next sweep. The period itself is the notice.
 `GRACE_PERIOD` (`accounts.tasks.check_deletion_grace_periods`, daily at 03:00
 UTC). Choosing `IMMEDIATE` skips it. A legal hold suspends it indefinitely.
 
+**Data copies are kept for 8 days.** The copy someone downloads (on request,
+or when they delete their account) has a link that works for 7 days.
+`accounts.tasks.delete_expired_exports` (daily at 04:15 UTC) deletes the file
+once it is 8 days old, unless the person is under a legal hold.
+
 ## 5. Where the audit trail lives
 
 `accounts.models.DeletionAuditLog` — one row per action, with `profile`,

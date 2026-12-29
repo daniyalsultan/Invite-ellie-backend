@@ -424,3 +424,15 @@ def run_self_checks():
     raise RuntimeError(
         f'run_self_checks: {len(findings)} problem(s): '
         + '; '.join(f'{i["check"]}={i["count"]}' for i in findings))
+
+
+@shared_task
+def delete_expired_exports():
+    """Nightly: delete data copies whose 7-day download link has expired."""
+    from accounts.services import DataExportService
+
+    if not settings.USE_SUPABASE_STORAGE:
+        return {'deleted': 0, 'skipped': 'storage is off'}
+    deleted = DataExportService.delete_expired()
+    logger.info(f'delete_expired_exports: {deleted} data copies deleted')
+    return {'deleted': deleted}

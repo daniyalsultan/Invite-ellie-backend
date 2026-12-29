@@ -813,6 +813,9 @@ class StripeWebhookView(APIView):
                 Profile.objects.filter(stripe_subscription_id=subscription_id).first()
                 if subscription_id else None
             )
+            if profile is None and invoice.get('customer'):
+                # Newer Stripe API versions no longer send `subscription` here.
+                profile = Profile.objects.filter(stripe_customer_id=invoice.get('customer')).first()
             amount = (invoice.get('amount_due') or 0) / 100
             currency = (invoice.get('currency') or '').upper()
             attempts = invoice.get('attempt_count')
@@ -947,19 +950,6 @@ class CustomerPortalView(APIView):
                 {"error": "Failed to open billing portal. Please try again."},
                 status=500,
             )
-
-
-class CheckDeletionPeriodsView(APIView):
-    permission_classes = [IsSupabaseAuthenticated]
-
-    @extend_schema(
-        tags=['celery'],
-        description="Run task.",
-        responses={200: dict}
-    )
-    def get(self, request):
-        check_deletion_grace_periods.delay()
-        return Response({"message": "check_deletion_grace_periods run queued"})
 
 
 PLAN_MEETING_LIMITS = {

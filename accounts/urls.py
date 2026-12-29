@@ -1,7 +1,7 @@
 # accounts/urls.py
 from django.urls import path
 from .views import (
-    ActivityLogViewSet, CancelDeletionRequestView, CheckDeletionPeriodsView, CreateCheckoutSessionView, CustomerPortalView, DataExportView, DeletionRequestView, InternalDeletionAuditView, InternalSubscriptionInfoView, InternalUserInfoView, NotificationViewSet, PasswordResetConfirmView, RefreshTokenView, RegisterView, LoginView,
+    ActivityLogViewSet, CancelDeletionRequestView, CreateCheckoutSessionView, CustomerPortalView, DataExportView, DeletionRequestView, InternalDeletionAuditView, InternalSubscriptionInfoView, InternalUserInfoView, NotificationViewSet, PasswordResetConfirmView, RefreshTokenView, RegisterView, LoginView,
     ProfileView, PasswordResetView, ResendConfirmationView,
     ConfirmEmailView, SSOCallbackView, SSOInitiateView, StripeWebhookView, SubscriptionDetailView
 )
@@ -39,7 +39,6 @@ urlpatterns = [
     path('stripe/subscription/', SubscriptionDetailView.as_view(), name='stripe-subscription-detail'),
     path('stripe/portal/', CustomerPortalView.as_view(), name='stripe-customer-portal'),
 
-    path('celery/run/check_deletion_grace_periods/', CheckDeletionPeriodsView.as_view(), name='run-check-deletion-grace-periods'),
 
     path('internal/subscription-info/<uuid:user_id>/', InternalSubscriptionInfoView.as_view(), name='internal-subscription-info'),
     path('internal/user-info/<uuid:user_id>/', InternalUserInfoView.as_view(), name='internal-user-info'),

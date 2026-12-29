@@ -99,7 +99,7 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
                                    request.data.get('role') or WorkspaceMembership.ROLE_MEMBER)
         except MembershipChangeRefused as refused:
             return Response({'error': refused.message}, status=refused.status)
-        return Response(WorkspaceMembershipSerializer(invite).data, status=201)
+        return Response({**WorkspaceMembershipSerializer(invite).data, 'sent': invite.email_sent}, status=201)
 
     @action(detail=True, methods=['post'], url_path=r'invites/(?P<membership_id>[^/.]+)/resend')
     def resend(self, request, pk=None, membership_id=None):

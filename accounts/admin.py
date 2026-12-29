@@ -165,7 +165,7 @@ class ProfileAdmin(admin.ModelAdmin):
     def get_readonly_fields(self, request, obj=None):
         readonly = super().get_readonly_fields(request, obj)
         if not (request.user.is_superuser or request.user.groups.filter(name='Legal Hold Approvers').exists()):
-            readonly += ('legal_hold_approved_by')
+            return [*readonly, 'legal_hold_approved_by']
         return readonly
 
     def has_approve_permission(self, request, obj=None):

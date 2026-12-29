@@ -46,63 +46,34 @@ def nightly_storage_maintenance():
 
 @shared_task
 def monthly_supabase_orphan_check():
-    """
-    Monthly task to detect and report orphaned data in Supabase.
-    Currently checks: profiles without matching auth.users entry.
+    """Monthly: report profiles whose Supabase sign-in no longer exists.
 
-    Can be extended to check storage files, recordings, etc.
+    Report only. Deleted accounts are left out: their profile is kept on
+    purpose after the sign-in is removed. A failure is raised, so the
+    task-failure email fires.
     """
     supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
 
-    logger.info("Starting monthly Supabase orphan check...")
+    # Supabase answers one page at a time, 50 people unless asked for more.
+    per_page, page, auth_user_ids = 1000, 1, set()
+    while True:
+        users = supabase.auth.admin.list_users(page=page, per_page=per_page)
+        auth_user_ids.update(str(user.id) for user in users)
+        if len(users) < per_page:
+            break
+        page += 1
 
-    orphaned_count = 0
-    orphaned_ids = []
-
-    try:
-        # Step 1: Get all Supabase auth user IDs
-        auth_users_response = supabase.auth.admin.list_users()
-        auth_user_ids = {user.id for user in auth_users_response if user.id}
-
-        logger.info(f"Found {len(auth_user_ids)} active auth users")
-
-        # Step 2: Get all profile IDs from public.profiles
-        profiles_response = supabase.table("profiles").select("id").execute()
-        profile_ids = {row["id"] for row in profiles_response.data}
-
-        logger.info(f"Found {len(profile_ids)} profiles in database")
-
-        # Step 3: Find profiles without matching auth user (orphaned)
-        orphaned_profile_ids = profile_ids - auth_user_ids
-
-        if orphaned_profile_ids:
-            orphaned_count = len(orphaned_profile_ids)
-            orphaned_ids = list(orphaned_profile_ids)[:50]  # limit for log
-
-            logger.warning(f"Found {orphaned_count} orphaned profiles (no matching auth.users entry)")
-
-            # Optional: auto-delete them (uncomment if you want automatic cleanup)
-            # for pid in orphaned_profile_ids:
-            #     supabase.table("profiles").delete().eq("id", pid).execute()
-            #     logger.info(f"Auto-deleted orphaned profile: {pid}")
-
-        else:
-            logger.info("No orphaned profiles found — all good!")
-
-        # Optional: extend to other checks (storage files, recordings, etc.)
-        # Example: check exports bucket (requires listing objects)
-
-    except Exception as e:
-        logger.error(f"Orphan check failed: {str(e)}", exc_info=True)
-        return {"status": "error", "message": str(e)}
+    profile_ids = {str(id) for id in Profile.objects.filter(is_active=True).values_list('id', flat=True)}
+    orphaned = sorted(profile_ids - auth_user_ids)
+    if orphaned:
+        logger.warning(f"Found {len(orphaned)} orphaned profiles (no matching auth.users entry)")
 
     result = {
         "status": "success",
-        "orphaned_profiles_found": orphaned_count,
-        "orphaned_profile_ids_sample": orphaned_ids,
+        "orphaned_profiles_found": len(orphaned),
+        "orphaned_profile_ids_sample": orphaned[:50],
         "checked_at": timezone.now().isoformat(),
     }
-
     logger.info(f"Monthly orphan check complete: {result}")
     return result
 

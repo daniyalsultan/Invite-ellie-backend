@@ -70,7 +70,7 @@ def create_invite(workspace, invited_by, email, role=WorkspaceMembership.ROLE_ME
             invite_token=secrets.token_urlsafe(32), invite_expires_at=_expiry(),
         )
 
-    send_invite_email(invite)
+    invite.email_sent = send_invite_email(invite)
     return invite
 
 

@@ -459,6 +459,13 @@ class InviteTests(TestCase):
         self.invite(email)
         return WorkspaceMembership.objects.get(invited_email=email, status='invited')
 
+    def test_the_owner_is_told_when_the_email_could_not_be_sent(self):
+        self.assertTrue(self.invite('fine@example.com').data['sent'])
+        with mock.patch('workspaces.invites.send_mail', side_effect=OSError('mail server down')):
+            response = self.invite('unlucky@example.com')
+        self.assertEqual(response.status_code, 201)  # the invite itself is kept, ready to resend
+        self.assertFalse(response.data['sent'])
+
     def test_an_owner_invites_by_email_and_an_email_goes_out(self):
         response = self.invite('new@example.com')
         self.assertEqual(response.status_code, 201)

@@ -56,6 +56,38 @@ class AvatarUrlTests(TestCase):
             storage.exists.assert_not_called()
 
 
+class ProfileReadOnlyFieldsTests(TestCase):
+    """PATCH /api/accounts/me/ saves what people may edit and ignores the rest.
+
+    Stripe's webhook owns the subscription fields and the deletion endpoints
+    own the deletion ones; both write to the model directly.
+    """
+
+    def test_subscription_and_deletion_fields_are_ignored(self):
+        from rest_framework.test import APIRequestFactory
+        from accounts.views import ProfileView
+
+        profile = Profile.objects.create(email='reader@example.com')
+        owned_elsewhere = {
+            'subscription_plan': 'alignment',
+            'subscription_status': 'active',
+            'subscription_end_date': '2030-01-01T00:00:00Z',
+            'subscription_auto_renew': not profile.subscription_auto_renew,
+            'deletion_requested_at': '2030-01-01T00:00:00Z',
+            'deletion_requested_by_ip': '203.0.113.7',
+        }
+        before = Profile.objects.values(*owned_elsewhere).get(id=profile.id)
+
+        request = APIRequestFactory().patch(
+            '/api/accounts/me/', {'first_name': 'Sam', **owned_elsewhere}, format='json')
+        request.profile = profile
+        response = ProfileView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Profile.objects.values(*owned_elsewhere).get(id=profile.id), before)
+        self.assertEqual(Profile.objects.get(id=profile.id).first_name, 'Sam')
+
+
 class ProfileTriggerInsertTests(TestCase):
     """A database trigger writes this table, and it names a fixed column list.
 

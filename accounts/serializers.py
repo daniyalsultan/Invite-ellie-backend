@@ -75,7 +75,9 @@ class ProfileSerializer(serializers.ModelSerializer):
                   'is_eu_resident', 'privacy_regulation',
                   ]
         read_only_fields = ['id', 'created_at', 'email', 'avatar_url',
-                            'stripe_customer_id', 'stripe_subscription_id', 'deletion_type',
+                            'stripe_customer_id', 'stripe_subscription_id', 'subscription_status',
+                            'subscription_plan', 'subscription_end_date', 'subscription_auto_renew',
+                            'deletion_requested_at', 'deletion_requested_by_ip', 'deletion_type',
                             'data_exported', 'data_export_completed_at', 'deleted_at',
                             'deletion_completed_at', 'deletion_verified_at', 'legal_hold',
                             'legal_hold_reason', 'legal_hold_reason_user_facing', 'legal_hold_case_number',
